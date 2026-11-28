@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>할 일 관리</title>
+  <style>
+    /* 1단계: 뼈대용 최소 스타일. 본격적인 디자인은 3단계에서 */
+    body { font-family: sans-serif; margin: 16px; }
+    .app { max-width: 600px; margin: 0 auto; }
+    ul { padding: 0; list-style: none; }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <h1>할 일 관리</h1>
+
+    <!-- 진행률 -->
+    <section id="progress">
+      <p id="progress-total"></p>
+      <ul id="progress-categories"></ul>
+    </section>
+
+    <!-- 입력 -->
+    <form id="add-form">
+      <input type="text" id="todo-input" placeholder="할 일을 입력하세요">
+      <select id="category-select">
+        <option value="업무">업무</option>
+        <option value="개인">개인</option>
+        <option value="공부">공부</option>
+      </select>
+      <select id="importance-select">
+        <option value="높음">높음</option>
+        <option value="보통" selected>보통</option>
+        <option value="낮음">낮음</option>
+      </select>
+      <button type="submit" id="add-btn">추가</button>
+    </form>
+
+    <!-- 필터 -->
+    <nav id="filters">
+      <button type="button" data-filter="전체">전체</button>
+      <button type="button" data-filter="업무">업무</button>
+      <button type="button" data-filter="개인">개인</button>
+      <button type="button" data-filter="공부">공부</button>
+    </nav>
+
+    <!-- 목록 -->
+    <ul id="todo-list"></ul>
+  </main>
+
+  <script>
+    const STORAGE_KEY = 'todos';
+    const CATEGORIES = ['업무', '개인', '공부'];
+    const IMPORTANCES = ['낮음', '보통', '높음']; // 클릭 시 이 순서로 순환
+    const DEFAULT_IMPORTANCE = '보통';
+
+    // 상태: 할 일 목록 + 현재 필터
+    // 할 일 한 개: { id, text, category, importance, done }
+    let todos = [];
+    let currentFilter = '전체';
+
+    // ---- 저장 / 불러오기 ----
+    function loadTodos() {
+      try {
+        const data = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (!Array.isArray(data)) return [];
+        // 중요도가 없거나 잘못된 옛 데이터는 "보통"으로 처리
+        return data.map(t => ({
+          ...t,
+          importance: IMPORTANCES.includes(t.importance) ? t.importance : DEFAULT_IMPORTANCE
+        }));
+      } catch (e) {
+        return []; // 저장 데이터가 없거나 손상된 경우 빈 목록
+      }
+    }
+
+    function saveTodos() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
+      } catch (e) {
+        // 저장 실패 시에도 앱은 계속 동작
+      }
+    }
+
+    // ---- 화면 그리기 (틀) ----
+    function render() {
+      renderProgress();
+      renderFilters();
+      renderList();
+    }
+
+    function renderProgress() {
+      // 2단계에서 구현: "N/M 완료 (P%)" + 카테고리별 완료 수
+    }
+
+    function renderFilters() {
+      // 2단계에서 구현: 선택된 필터 버튼 표시
+    }
+
+    function renderList() {
+      // 2단계에서 구현: currentFilter에 맞는 할 일 카드 그리기
+      // (체크박스, 글자[더블클릭 수정], 중요도 배지[클릭 순환], [수정], [삭제])
+    }
+
+    // ---- 시작 ----
+    todos = loadTodos();
+    render();
+  </script>
+</body>
+</html>
