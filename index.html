@@ -5,15 +5,211 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>할 일 관리</title>
   <style>
-    /* 2단계: 기능 동작에 필요한 최소 스타일만. 본격적인 디자인은 3단계에서 */
-    body { font-family: sans-serif; margin: 16px; }
-    .app { max-width: 600px; margin: 0 auto; }
-    ul { padding: 0; list-style: none; }
-    #filters button.active { font-weight: bold; text-decoration: underline; }
-    .todo-item { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
-    .todo-item.done .todo-text { text-decoration: line-through; opacity: 0.6; }
-    .todo-text, .edit-input { flex: 1; min-width: 0; }
-    .empty { opacity: 0.6; }
+    /* 뱅크샐러드 design.md 의 토큰을 따른 스타일.
+       흰 바탕 + 쿨 그레이 글자 + 초록 하나(주 버튼·진행률·체크), 그림자 없이 면과 1px 선으로 구분,
+       반경은 16(주) / 12(보조) / 999(알약) */
+    :root {
+      /* 쿨 그레이 (gray-*) */
+      --text-strong: #191B1F;
+      --text-normal: #272A30;
+      --text-neutral: #606874;
+      --text-alternative: #9FA5B0;
+      --bg-gray: #F6F7F9;      /* background-gray */
+      --layer1: #FFFFFF;       /* background-layer1 */
+      --layer2: #F8F9FB;       /* background-layer2 */
+      --gray-weak: #EBEEF2;
+      --line-strong: #E5E8ED;
+
+      /* 초록: 주 버튼 / 진행률 / 체크 */
+      --green-bg: #ECF8F4;
+      --green-weak: #CDEEE2;
+      --green-normal: #06A96C;
+      --green-strong: #04764C;
+
+      /* 카테고리 색 (초록·빨강과 겹치지 않게 파랑 / 머스터드 / 보라) */
+      --c-all-normal: #33373F;  --c-all-weak: #EBEEF2;  --c-all-strong: #555C68;
+      --c-work-normal: #3375D6; --c-work-weak: #D6E3F7; --c-work-strong: #245296;
+      --c-personal-normal: #C88819; --c-personal-weak: #F4E7D1; --c-personal-strong: #8C5F12;
+      --c-study-normal: #7C53DB; --c-study-weak: #E5DDF8; --c-study-strong: #6342AF;
+
+      /* 중요도 색: 빨강 알약(높음) + 회색 알약(보통·낮음) */
+      --red-weak: #FCEBED;
+      --red-strong: #B22E3B;
+    }
+
+    [data-cat="전체"] { --cat-normal: var(--c-all-normal);      --cat-weak: var(--c-all-weak);      --cat-strong: var(--c-all-strong); }
+    [data-cat="업무"] { --cat-normal: var(--c-work-normal);     --cat-weak: var(--c-work-weak);     --cat-strong: var(--c-work-strong); }
+    [data-cat="개인"] { --cat-normal: var(--c-personal-normal); --cat-weak: var(--c-personal-weak); --cat-strong: var(--c-personal-strong); }
+    [data-cat="공부"] { --cat-normal: var(--c-study-normal);    --cat-weak: var(--c-study-weak);    --cat-strong: var(--c-study-strong); }
+    [data-imp="높음"] { --imp-bg: var(--red-weak);  --imp-fg: var(--red-strong); }
+    [data-imp="보통"] { --imp-bg: var(--gray-weak); --imp-fg: var(--text-neutral); }
+    [data-imp="낮음"] { --imp-bg: var(--layer2);    --imp-fg: var(--text-alternative); }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--bg-gray);
+      color: var(--text-normal);
+      font-family: Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", "Segoe UI",
+                   "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+      font-size: 16px;
+      line-height: 24px;
+      letter-spacing: -0.005em;
+      font-variant-numeric: tabular-nums; /* 숫자 고정폭: 진행률 숫자 줄이 맞는다 */
+      word-break: keep-all;               /* 한글 어절 단위 줄바꿈 */
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app {
+      max-width: 480px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    h1 { margin: 4px 0 8px; font-size: 24px; line-height: 32px; font-weight: 800; letter-spacing: 0; color: var(--text-strong); }
+    ul { margin: 0; padding: 0; list-style: none; }
+
+    button, input, select { font: inherit; color: inherit; letter-spacing: inherit; }
+    button { cursor: pointer; position: relative; border: 0; }
+    /* 눌림: 색을 바꾸지 않고 검정 4%를 덮는다 */
+    button:active { background-image: linear-gradient(rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.04)); }
+    :focus-visible { outline: 2px solid var(--green-strong); outline-offset: 2px; }
+
+    /* ---- 진행률 (banner-highlight) ---- */
+    #progress { background: var(--green-bg); border-radius: 12px; padding: 20px; }
+    #progress-total { margin: 0 0 12px; font-size: 20px; line-height: 28px; font-weight: 800; color: var(--text-strong); }
+    .bar { height: 10px; background: var(--green-weak); border-radius: 999px; overflow: hidden; }
+    #progress-bar { height: 100%; width: 0; background: var(--green-normal); border-radius: 999px; transition: width 0.15s cubic-bezier(0.4, 0, 0.2, 1); }
+    #progress-categories { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    #progress-categories li {
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: var(--cat-weak);
+      color: var(--cat-strong);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 700;
+    }
+
+    /* ---- 입력 (card-outline) ---- */
+    #add-form {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 16px;
+      background: var(--layer1);
+      border: 1px solid var(--line-strong);
+      border-radius: 16px;
+    }
+    #todo-input, #add-form select {
+      height: 48px;
+      padding: 0 14px;
+      background: var(--layer2);
+      border: 1px solid var(--line-strong);
+      border-radius: 12px;
+      font-size: 16px; /* 휴대폰에서 입력 시 화면이 확대되지 않게 */
+    }
+    #todo-input::placeholder { color: var(--text-alternative); }
+    #todo-input:focus, #add-form select:focus, .edit-input:focus { outline: 0; border-color: var(--green-strong); }
+    .form-options { display: flex; gap: 8px; }
+    .form-options select { flex: 1; min-width: 0; }
+    /* button-primary: 초록 채움 + 흰 글자, 반경 16, 높이 56 */
+    #add-btn {
+      height: 56px;
+      padding: 0 20px;
+      border-radius: 16px;
+      background: var(--green-normal);
+      color: #fff;
+      font-weight: 700;
+    }
+
+    /* ---- 필터 (알약 탭) ---- */
+    #filters { display: flex; gap: 8px; }
+    #filters button {
+      flex: 1 1 0;
+      min-width: 0;
+      height: 40px;
+      padding: 0 8px;
+      border-radius: 999px;
+      background: var(--cat-weak);
+      color: var(--cat-strong);
+      font-size: 15px;
+      font-weight: 700;
+    }
+    #filters button.active { background: var(--cat-normal); color: #fff; }
+
+    /* ---- 할 일 카드 ---- */
+    #todo-list { display: flex; flex-direction: column; gap: 10px; }
+    .todo-item {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 8px 12px;
+      align-items: center;
+      padding: 16px 16px 16px 14px;
+      background: var(--layer1);
+      border: 1px solid var(--line-strong);
+      border-left: 4px solid var(--cat-normal);
+      border-radius: 16px;
+    }
+    .todo-item input[type="checkbox"] { width: 22px; height: 22px; margin: 0; accent-color: var(--green-normal); }
+    .todo-main { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+    /* 카테고리 알약: 같은 계열 weak 바탕 + strong 글자 */
+    .todo-category {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--cat-weak);
+      color: var(--cat-strong);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 700;
+    }
+    .todo-text { color: var(--text-strong); overflow-wrap: anywhere; cursor: text; }
+    .edit-input {
+      width: 100%;
+      height: 44px;
+      padding: 0 12px;
+      background: var(--layer2);
+      border: 2px solid var(--green-strong);
+      border-radius: 12px;
+      font-size: 16px;
+    }
+    .todo-item.done { background: var(--layer2); }
+    .todo-item.done .todo-text { text-decoration: line-through; color: var(--text-alternative); }
+    .todo-item.done .todo-category { opacity: 0.6; }
+
+    .todo-actions { display: flex; gap: 6px; align-items: center; }
+    .todo-actions button {
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 12px;
+      background: var(--green-weak);   /* button-secondary */
+      color: var(--green-strong);
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .todo-actions button[data-action="delete"] { background: transparent; color: var(--text-neutral); } /* button-text */
+    /* 중요도 알약 */
+    .todo-actions .imp-badge { padding: 0 12px; border-radius: 999px; background: var(--imp-bg); color: var(--imp-fg); }
+
+    .empty {
+      padding: 28px 16px;
+      text-align: center;
+      color: var(--text-neutral);
+      background: var(--layer2);
+      border-radius: 16px;
+    }
+
+    /* ---- 휴대폰 폭 ---- */
+    @media (max-width: 480px) {
+      .todo-item { grid-template-columns: auto 1fr; }
+      .todo-actions { grid-column: 1 / -1; justify-content: flex-end; }
+      .todo-actions button { height: 40px; }
+      #filters button { font-size: 14px; padding: 0 4px; }
+    }
   </style>
 </head>
 <body>
@@ -23,31 +219,34 @@
     <!-- 진행률 -->
     <section id="progress">
       <p id="progress-total"></p>
+      <div class="bar"><div id="progress-bar"></div></div>
       <ul id="progress-categories"></ul>
     </section>
 
     <!-- 입력 -->
     <form id="add-form">
       <input type="text" id="todo-input" placeholder="할 일을 입력하세요" maxlength="100" autocomplete="off">
-      <select id="category-select">
-        <option value="업무">업무</option>
-        <option value="개인">개인</option>
-        <option value="공부">공부</option>
-      </select>
-      <select id="importance-select">
-        <option value="높음">높음</option>
-        <option value="보통" selected>보통</option>
-        <option value="낮음">낮음</option>
-      </select>
+      <div class="form-options">
+        <select id="category-select" aria-label="카테고리">
+          <option value="업무">업무</option>
+          <option value="개인">개인</option>
+          <option value="공부">공부</option>
+        </select>
+        <select id="importance-select" aria-label="중요도">
+          <option value="높음">높음</option>
+          <option value="보통" selected>보통</option>
+          <option value="낮음">낮음</option>
+        </select>
+      </div>
       <button type="submit" id="add-btn">추가</button>
     </form>
 
     <!-- 필터 -->
     <nav id="filters">
-      <button type="button" data-filter="전체">전체</button>
-      <button type="button" data-filter="업무">업무</button>
-      <button type="button" data-filter="개인">개인</button>
-      <button type="button" data-filter="공부">공부</button>
+      <button type="button" data-filter="전체" data-cat="전체">전체</button>
+      <button type="button" data-filter="업무" data-cat="업무">업무</button>
+      <button type="button" data-filter="개인" data-cat="개인">개인</button>
+      <button type="button" data-filter="공부" data-cat="공부">공부</button>
     </nav>
 
     <!-- 목록 -->
@@ -121,10 +320,12 @@
       const done = todos.filter(t => t.done).length;
       const percent = total === 0 ? 0 : Math.round((done / total) * 100);
       $('progress-total').textContent = `${done}/${total} 완료 (${percent}%)`;
+      $('progress-bar').style.width = `${percent}%`;
 
       $('progress-categories').replaceChildren(...CATEGORIES.map(c => {
         const inCat = todos.filter(t => t.category === c);
         const li = document.createElement('li');
+        li.dataset.cat = c;
         li.textContent = `${c} ${inCat.filter(t => t.done).length}/${inCat.length} 완료`;
         return li;
       }));
@@ -138,12 +339,13 @@
       });
     }
 
-    function makeButton(text, action, title) {
+    function makeButton(text, action, title, className) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = text;
       btn.dataset.action = action;
       if (title) btn.title = title;
+      if (className) btn.className = className;
       return btn;
     }
 
@@ -160,19 +362,23 @@
 
       list.replaceChildren(...visible.map(t => {
         const li = document.createElement('li');
-        li.className = `todo-item cat-${t.category} imp-${t.importance}` + (t.done ? ' done' : '');
+        li.className = 'todo-item' + (t.done ? ' done' : '');
         li.dataset.id = t.id;
+        li.dataset.cat = t.category;
+        li.dataset.imp = t.importance;
 
         const check = document.createElement('input');
         check.type = 'checkbox';
         check.checked = t.done;
         check.setAttribute('aria-label', '완료');
-        li.append(check);
+
+        const main = document.createElement('div');
+        main.className = 'todo-main';
 
         const cat = document.createElement('span');
         cat.className = 'todo-category';
         cat.textContent = t.category;
-        li.append(cat);
+        main.append(cat);
 
         if (t.id === editingId) {
           const edit = document.createElement('input');
@@ -180,19 +386,24 @@
           edit.className = 'edit-input';
           edit.maxLength = 100;
           edit.value = t.text;
-          li.append(edit);
+          main.append(edit);
         } else {
           const text = document.createElement('span');
           text.className = 'todo-text';
+          text.title = '더블클릭해서 수정';
           text.textContent = t.text; // textContent: 입력 내용을 HTML로 해석하지 않음
-          li.append(text);
+          main.append(text);
         }
 
-        li.append(
-          makeButton(t.importance, 'importance', '눌러서 중요도 변경'),
+        const actions = document.createElement('div');
+        actions.className = 'todo-actions';
+        actions.append(
+          makeButton(t.importance, 'importance', '눌러서 중요도 변경', 'imp-badge'),
           makeButton('수정', 'edit'),
           makeButton('삭제', 'delete')
         );
+
+        li.append(check, main, actions);
         return li;
       }));
 
